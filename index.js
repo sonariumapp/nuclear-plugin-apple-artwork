@@ -1,36 +1,74 @@
 const PROVIDER_ID = 'apple-artwork';
 const API_BASE = 'https://itunes.apple.com';
-const ARTWORK_SIZE = 3000;
+const DEFAULT_ARTWORK_SIZE = 3000;
 
 const clampLimit = (limit) => Math.min(Math.max(Number(limit) || 10, 1), 50);
 const providerRef = (id) => ({ provider: PROVIDER_ID, id: String(id) });
 const artistRef = (name) => ({ name, source: providerRef(name) });
 
-const hiRes = (url) =>
+const artworkSize = (api) => {
+  try {
+    const value = Number(api.Settings.get('size'));
+    return Number.isFinite(value) && value >= 600 && value <= 10000
+      ? Math.round(value)
+      : DEFAULT_ARTWORK_SIZE;
+  } catch {
+    return DEFAULT_ARTWORK_SIZE;
+  }
+};
+
+const hiRes = (url, size) =>
   typeof url === 'string'
-    ? url.replace(/\/\d+x\d+bb/, `/${ARTWORK_SIZE}x${ARTWORK_SIZE}bb`)
+    ? url.replace(/\/\d+x\d+bb/, `/${size}x${size}bb`)
     : url;
 
-const artworkSet = (url, id) => {
-  const resolved = hiRes(url);
-  if (!resolved) {
+const atSize = (url, size) =>
+  typeof url === 'string'
+    ? url.replace(/\/\d+x\d+bb/, `/${size}x${size}bb`)
+    : url;
+
+const artworkSet = (url, id, size) => {
+  const cover = hiRes(url, size);
+  const thumb = atSize(url, 600);
+  if (!cover) {
     return undefined;
   }
+  const source = providerRef(id);
   return {
     items: [
       {
-        url: resolved,
-        width: ARTWORK_SIZE,
-        height: ARTWORK_SIZE,
+        url: cover,
+        width: size,
+        height: size,
         purpose: 'cover',
-        source: providerRef(id),
+        source,
       },
+      ...(thumb
+        ? [
+            {
+              url: thumb,
+              width: 600,
+              height: 600,
+              purpose: 'thumbnail',
+              source,
+            },
+          ]
+        : []),
     ],
   };
 };
 
+const storeCountry = (api) => {
+  try {
+    const value = String(api.Settings.get('country') ?? 'US').toUpperCase();
+    return /^[A-Z]{2}$/.test(value) ? value : 'US';
+  } catch {
+    return 'US';
+  }
+};
+
 const getJson = async (api, path, params) => {
-  const query = new URLSearchParams({ country: 'US', ...params });
+  const query = new URLSearchParams({ country: storeCountry(api), ...params });
   const response = await api.Http.fetch(`${API_BASE}/${path}?${query}`);
   if (!response.ok) {
     throw new Error(`Apple Music request failed: HTTP ${response.status}`);
@@ -55,18 +93,18 @@ const search = async (api, params) => {
   });
 };
 
-const mapAlbumRef = (result) => ({
+const mapAlbumRef = (result, size) => ({
   title: result.collectionName ?? 'Unknown album',
   artists: [artistRef(result.artistName ?? 'Unknown artist')],
-  artwork: artworkSet(result.artworkUrl100, result.collectionId),
+  artwork: artworkSet(result.artworkUrl100, result.collectionId, size),
   source: providerRef(result.collectionId),
 });
 
-const mapTrack = (result) => {
+const mapTrack = (result, size) => {
   const album = {
     title: result.collectionName ?? 'Unknown album',
     artists: [artistRef(result.artistName ?? 'Unknown artist')],
-    artwork: artworkSet(result.artworkUrl100, result.collectionId),
+    artwork: artworkSet(result.artworkUrl100, result.collectionId, size),
     source: providerRef(result.collectionId),
   };
   return {
@@ -76,7 +114,7 @@ const mapTrack = (result) => {
     durationMs: result.trackTimeMillis ?? undefined,
     trackNumber: result.trackNumber ?? undefined,
     disc: result.discNumber ? String(result.discNumber) : undefined,
-    artwork: artworkSet(result.artworkUrl100, result.trackId),
+    artwork: artworkSet(result.artworkUrl100, result.trackId, size),
     source: providerRef(result.trackId),
   };
 };
@@ -94,9 +132,10 @@ const createProvider = (api) => ({
       entity: 'album',
       limit: clampLimit(limit),
     });
+    const size = artworkSize(api);
     return (data.results ?? [])
       .filter((result) => result.collectionId)
-      .map(mapAlbumRef);
+      .map((result) => mapAlbumRef(result, size));
   },
 
   searchTracks: async ({ query, limit }) => {
@@ -105,9 +144,10 @@ const createProvider = (api) => ({
       entity: 'song',
       limit: clampLimit(limit),
     });
+    const size = artworkSize(api);
     return (data.results ?? [])
       .filter((result) => result.trackId)
-      .map(mapTrack);
+      .map((result) => mapTrack(result, size));
   },
 
   fetchAlbumDetails: async (collectionId) => {
@@ -123,9 +163,10 @@ const createProvider = (api) => ({
     if (!collection) {
       throw new Error('Apple Music album not found');
     }
+    const size = artworkSize(api);
     const tracks = results
       .filter((result) => result.wrapperType === 'track')
-      .map(mapTrack)
+      .map((result) => mapTrack(result, size))
       .map((track) => ({
         title: track.title,
         artists: track.artists,
@@ -144,7 +185,7 @@ const createProvider = (api) => ({
       genres: collection.primaryGenreName
         ? [collection.primaryGenreName]
         : undefined,
-      artwork: artworkSet(collection.artworkUrl100, collection.collectionId),
+      artwork: artworkSet(collection.artworkUrl100, collection.collectionId, size),
       source: providerRef(collection.collectionId),
     };
   },
@@ -152,6 +193,28 @@ const createProvider = (api) => ({
 
 const plugin = {
   onEnable(api) {
+    try {
+      api.Settings.register([
+        {
+          id: 'country',
+          title: 'store country',
+          description:
+            'two-letter itunes storefront (us, gb, de, jp). defaults to us.',
+          kind: 'string',
+          default: 'US',
+        },
+        {
+          id: 'size',
+          title: 'artwork size',
+          description:
+            'requested cover art size in pixels, 600 to 10000. defaults to 3000.',
+          kind: 'number',
+          default: DEFAULT_ARTWORK_SIZE,
+        },
+      ]);
+    } catch {
+      // older hosts do not expose plugin settings
+    }
     api.Providers.register(createProvider(api));
     api.Logger.info('Apple Music Artwork enabled');
   },

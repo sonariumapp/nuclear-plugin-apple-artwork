@@ -1,7 +1,7 @@
 {
   "name": "nuclear-plugin-apple-artwork",
-  "version": "1.0.0",
-  "description": "High-resolution album artwork and album details from Apple Music / iTunes.",
+  "version": "1.2.0",
+  "description": "high-resolution album artwork and album details from apple music / itunes.",
   "author": "visadaking",
   "license": "AGPL-3.0-only",
   "type": "module",

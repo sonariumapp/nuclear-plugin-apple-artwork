@@ -49,6 +49,11 @@ const fakeApi = (payload, status = 200) => {
     },
     Logger: { info: () => {} },
   };
+  api.Settings = {
+    register: () => {},
+    get: (id) =>
+      id === 'country' ? 'GB' : id === 'size' ? 6000 : undefined,
+  };
   return { api, calls, provider };
 };
 
@@ -60,7 +65,7 @@ test('registers a metadata provider', () => {
   assert.deepEqual(provider.searchCapabilities, ['albums', 'tracks']);
 });
 
-test('searchAlbums upgrades the artwork to 3000x3000', async () => {
+test('searchAlbums upgrades the artwork to the requested size', async () => {
   const { api, calls, provider } = fakeApi({ results: [albumResult] });
   plugin.onEnable(api);
   const albums = await provider.searchAlbums({ query: 'trivium ascendancy' });
@@ -68,10 +73,14 @@ test('searchAlbums upgrades the artwork to 3000x3000', async () => {
   assert.equal(albums[0].title, 'Ascendancy');
   assert.equal(
     albums[0].artwork.items[0].url,
-    'https://is1-ssl.mzstatic.com/image/thumb/Music/abc/3000x3000bb.jpg',
+    'https://is1-ssl.mzstatic.com/image/thumb/Music/abc/6000x6000bb.jpg',
   );
-  assert.equal(albums[0].artwork.items[0].width, 3000);
+  assert.equal(albums[0].artwork.items[0].width, 6000);
+  assert.match(albums[0].artwork.items[0].url, /6000x6000bb/);
+  assert.equal(albums[0].artwork.items[1].purpose, 'thumbnail');
+  assert.equal(albums[0].artwork.items[1].width, 600);
   assert.match(calls[0], /entity=album/);
+  assert.match(calls[0], /country=GB/);
 });
 
 test('searchTracks carries album artwork and duration', async () => {
@@ -81,7 +90,7 @@ test('searchTracks carries album artwork and duration', async () => {
   assert.equal(tracks[0].title, 'The End of Everything');
   assert.equal(tracks[0].durationMs, 101000);
   assert.equal(tracks[0].album.title, 'Ascendancy');
-  assert.equal(tracks[0].artwork.items[0].width, 3000);
+  assert.equal(tracks[0].artwork.items[0].width, 6000);
 });
 
 test('fetchAlbumDetails returns the collection and its tracks', async () => {

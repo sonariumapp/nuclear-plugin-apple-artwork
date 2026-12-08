@@ -14,7 +14,7 @@
     "category": "metadata",
     "icon": {
       "type": "link",
-      "link": "https://raw.githubusercontent.com/sonariumapp/nuclear-plugin-apple-artwork/main/assets/icon.svg"
+      "link": "https://raw.githubusercontent.com/sonariumapp/sonarium-plugin-apple-artwork/main/assets/icon.svg"
     },
     "permissions": [
       "network"

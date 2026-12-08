@@ -1,6 +1,6 @@
 # apple music artwork
 
-a metadata plugin for nuclear that fetches high-resolution cover art from the
+a metadata plugin for sonarium that fetches high-resolution cover art from the
 public itunes search api. no account, no api key, no apple music subscription.
 
 - asks apple's cdn for the 3000×3000 artwork instead of the 100×100 thumbnail, plus a 600×600 thumbnail for lists
@@ -10,7 +10,7 @@ public itunes search api. no account, no api key, no apple music subscription.
 
 ## install
 
-install **apple music artwork** from the nuclear plugin store, then select it
+install **apple music artwork** from the sonarium plugin store, then select it
 as the metadata provider when you want apple's artwork and release data. it
 does not stream audio; pair it with a streaming provider.
 
